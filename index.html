@@ -29,7 +29,7 @@ html,body{margin:0;height:100%;background:#111823;color:#e8edf5;font-family:"Pin
 .hubhead p{margin:0;font-size:12.5px;color:#95a5ba}
 .hcard{display:block;width:100%;text-align:left;border:0;font-family:inherit;cursor:pointer;background:#fbfdff;color:#17212c;border-radius:18px;padding:20px 18px;margin:12px 0;border-top:4px solid var(--c);box-shadow:0 10px 28px rgba(0,0,0,.28);transition:.16s}
 .hcard:active{transform:scale(.988)}
-.hcard.a{--c:#003153}.hcard.b{--c:#7851a9}
+.hcard.a{--c:#003153}.hcard.b{--c:#7851a9}.hcard.c{--c:#8a5a3a}
 .hcard .tag{display:inline-block;font-size:11.5px;font-weight:700;color:var(--c);background:#edf1f6;padding:3px 10px;border-radius:999px;margin-bottom:9px}
 .hcard h2{margin:0;font-size:18px;letter-spacing:.4px;color:var(--c)}
 .hcard p{margin:8px 0 0;font-size:13px;line-height:1.75;color:#657587}
@@ -72,6 +72,12 @@ body.app-open #backFab{display:flex}
       <p>收盘版 · 今日读数 · 盘中读数 · 总控台 · 盯盘看板</p>
       <span class="go">打开模块 B →</span>
     </button>
+    <button class="hcard c" type="button" data-k="c">
+      <span class="tag">模块 C</span>
+      <h2>琥珀棕看板</h2>
+      <p>收盘版 · 买点 · 市场温度 · 深度回测 · 总控台</p>
+      <span class="go">打开模块 C →</span>
+    </button>
     <div class="hubfoot">数据已在浏览器本地解密，不会上传<br><button id="lockBtn" type="button">锁定并退出</button></div>
   </div>
 </div>
@@ -80,9 +86,10 @@ body.app-open #backFab{display:flex}
 <div id="loadMask">正在本地解密…</div>
 <script>
 (function(){
-  var META = {"iter":310000,"items":{"a":{"label":"模块 A · 普鲁士蓝","file":"k4m9q.bin","salt":"EdFH1pdFU/qMEf3uZzgwpw==","iv":"jxp3/RYBT7Ii/LBx","bytes":6414245},"b":{"label":"模块 B · 皇家紫","file":"p7x2v.bin","salt":"7zKgbxbdWKkxELc/Ev4bQA==","iv":"A7M4cZ4NK0fsJz1b","bytes":5253386}},"check":{"iv":"ZOngqxrvWU6cVBGj","ct":"1iLVG/Au1yBy7guggOht8C1U"}};
+  var META = {"iter":310000,"items":{"a":{"label":"模块 A · 普鲁士蓝","file":"k4m9q.bin","salt":"oDzZj/+h+2+tmLvz8TEQAA==","iv":"oBzEeRTViEMVRaW9","bytes":6414245},"b":{"label":"模块 B · 皇家紫","file":"p7x2v.bin","salt":"jBdwwNCScjWmndeiKKAUmw==","iv":"FX6/5nESvWyPYT9k","bytes":5253386},"c":{"label":"模块 C · 琥珀棕","file":"t9w3n.bin","salt":"0amoAexWHmygumUNxZc1rg==","iv":"yIiP3/aKYEYUiUMX","bytes":1623540}},"check":{"iv":"GrzTmgSP/x2guMlz","ct":"yx8ZZ6CPqEPeevHFw/rhJcc/"}};
   var $ = function(id){ return document.getElementById(id); };
   var keys = {};
+  var blobUrl = null;
   function b64(s){ var bin=atob(s), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; }
   function enc(s){ return new TextEncoder().encode(s); }
   async function deriveKey(item, pw){
@@ -99,6 +106,7 @@ body.app-open #backFab{display:flex}
       if(new TextDecoder().decode(okBuf) !== 'ok') throw new Error('bad');
       keys = {a:ka};
       keys.b = await deriveKey(META.items.b, pw);
+      keys.c = await deriveKey(META.items.c, pw);
       $('pw').value = '';
       $('gate').classList.add('hidden');
       $('hub').classList.remove('hidden');
@@ -121,7 +129,16 @@ body.app-open #backFab{display:flex}
       var buf = await res.arrayBuffer();
       var pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(it.iv)}, keys[k], buf);
       var html = new TextDecoder('utf-8').decode(pt);
-      $('appFrame').srcdoc = html;
+      var fr = $('appFrame');
+      if(blobUrl){ URL.revokeObjectURL(blobUrl); blobUrl = null; }
+      if(k === 'c'){
+        fr.removeAttribute('srcdoc');
+        blobUrl = URL.createObjectURL(new Blob([html], {type:'text/html;charset=utf-8'}));
+        fr.src = blobUrl;
+      }else{
+        fr.removeAttribute('src');
+        fr.srcdoc = html;
+      }
       document.body.classList.add('app-open');
       window.scrollTo(0,0);
     }catch(e){
@@ -132,7 +149,9 @@ body.app-open #backFab{display:flex}
   }
   function lock(){
     keys = {};
-    $('appFrame').srcdoc = '';
+    if(blobUrl){ URL.revokeObjectURL(blobUrl); blobUrl = null; }
+    $('appFrame').removeAttribute('srcdoc');
+    $('appFrame').src = 'about:blank';
     document.body.classList.remove('app-open');
     $('hub').classList.add('hidden');
     $('gate').classList.remove('hidden');
@@ -145,7 +164,9 @@ body.app-open #backFab{display:flex}
   var cards = document.querySelectorAll('.hcard');
   for(var i=0;i<cards.length;i++) cards[i].addEventListener('click', function(){ openItem(this.getAttribute('data-k')); });
   $('backFab').addEventListener('click', function(){
-    $('appFrame').srcdoc = '';
+    if(blobUrl){ URL.revokeObjectURL(blobUrl); blobUrl = null; }
+    $('appFrame').removeAttribute('srcdoc');
+    $('appFrame').src = 'about:blank';
     document.body.classList.remove('app-open');
     $('hub').classList.remove('hidden');
     window.scrollTo(0,0);
