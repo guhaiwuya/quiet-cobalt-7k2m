@@ -91,7 +91,7 @@ body.app-open #backFab{display:flex}
 </script>
 <script>
 (function(){
-  var META = {"iter":310000,"items":{"a":{"label":"模块 A · 普鲁士蓝","file":"k4m9q.bin","salt":"vJ8Ekm/CzpHjIRQBfy7uUg==","iv":"eSHDlUkJYiQfgHX7","bytes":4855975,"gz":1},"b":{"label":"模块 B · 皇家紫","file":"p7x2v.bin","salt":"mPtrsmQcI5LJTxxVQbG+Kw==","iv":"B8/IaD2UGtSDkuEs","bytes":3976201,"gz":1},"c":{"label":"模块 C · 琥珀棕","file":"t9w3n.bin","salt":"UmQXCsDXnojTiaDHKzhaFA==","iv":"YNpj2DC+25saAtum","bytes":517968,"gz":1}},"check":{"iv":"YlRte9D1/f1NvsFm","ct":"FaCeq+P/JelJFY8b8BKluXqJ"},"ver":"s4a1b2c3"};
+  var META = {"iter":310000,"items":{"a":{"label":"模块 A · 普鲁士蓝","file":"k4m9q.bin","salt":"vJ8Ekm/CzpHjIRQBfy7uUg==","iv":"eSHDlUkJYiQfgHX7","bytes":4855975,"gz":1},"b":{"label":"模块 B · 皇家紫","file":"p7x2v.bin","salt":"mPtrsmQcI5LJTxxVQbG+Kw==","iv":"B8/IaD2UGtSDkuEs","bytes":3976201,"gz":1},"c":{"label":"模块 C · 琥珀棕","file":"t9w3n.bin","salt":"UmQXCsDXnojTiaDHKzhaFA==","iv":"YNpj2DC+25saAtum","bytes":517968,"gz":1}},"check":{"iv":"YlRte9D1/f1NvsFm","ct":"FaCeq+P/JelJFY8b8BKluXqJ"},"ver":"s5a1b2c3"};
   var $ = function(id){ return document.getElementById(id); };
   var keys = {};
   var keyPromises = {};
@@ -106,6 +106,24 @@ body.app-open #backFab{display:flex}
     var base = await crypto.subtle.importKey('raw', enc(pw), 'PBKDF2', false, ['deriveKey']);
     return await crypto.subtle.deriveKey({name:'PBKDF2', salt:b64(item.salt), iterations:META.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
   }
+  async function readBody(res, ctrl, idleMs){
+    if(!res.body || !res.body.getReader) return await res.arrayBuffer();
+    var reader = res.body.getReader();
+    var chunks = [], total = 0;
+    var idle = setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, idleMs);
+    try{
+      while(true){
+        var part = await reader.read();
+        if(part.done) break;
+        chunks.push(part.value); total += part.value.length;
+        clearTimeout(idle);
+        idle = setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, idleMs);
+      }
+    }finally{ clearTimeout(idle); }
+    var out = new Uint8Array(total), off = 0;
+    for(var i=0;i<chunks.length;i++){ out.set(chunks[i], off); off += chunks[i].length; }
+    return out.buffer;
+  }
   function fetchBin(k){
     if(!binPromises[k]){
       var it = META.items[k];
@@ -118,10 +136,7 @@ body.app-open #backFab{display:flex}
             var res = await fetch(it.file + '?v=' + META.ver, {cache:'force-cache', signal:ctrl.signal});
             clearTimeout(timer);
             if(!res.ok){ lastErr = new Error('network ' + res.status); }
-            else{
-              var bodyTimer = setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 60000);
-              try{ return await res.arrayBuffer(); }finally{ clearTimeout(bodyTimer); }
-            }
+            else{ return await readBody(res, ctrl, 4000); }
           }catch(err){ lastErr = err; }finally{ clearTimeout(timer); }
           if(attempt < 5) await new Promise(function(r){ setTimeout(r, 350 * (attempt + 1)); });
         }
