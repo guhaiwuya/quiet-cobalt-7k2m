@@ -91,7 +91,7 @@ body.app-open #backFab{display:flex}
 </script>
 <script>
 (function(){
-  var META = {"iter":310000,"items":{"a":{"label":"模块 A · 普鲁士蓝","file":"k4m9q.bin","salt":"vJ8Ekm/CzpHjIRQBfy7uUg==","iv":"eSHDlUkJYiQfgHX7","bytes":4855975,"gz":1},"b":{"label":"模块 B · 皇家紫","file":"p7x2v.bin","salt":"mPtrsmQcI5LJTxxVQbG+Kw==","iv":"B8/IaD2UGtSDkuEs","bytes":3976201,"gz":1},"c":{"label":"模块 C · 琥珀棕","file":"t9w3n.bin","salt":"UmQXCsDXnojTiaDHKzhaFA==","iv":"YNpj2DC+25saAtum","bytes":517968,"gz":1}},"check":{"iv":"YlRte9D1/f1NvsFm","ct":"FaCeq+P/JelJFY8b8BKluXqJ"},"ver":"00cf5f4e"};
+  var META = {"iter":310000,"items":{"a":{"label":"模块 A · 普鲁士蓝","file":"k4m9q.bin","salt":"vJ8Ekm/CzpHjIRQBfy7uUg==","iv":"eSHDlUkJYiQfgHX7","bytes":4855975,"gz":1},"b":{"label":"模块 B · 皇家紫","file":"p7x2v.bin","salt":"mPtrsmQcI5LJTxxVQbG+Kw==","iv":"B8/IaD2UGtSDkuEs","bytes":3976201,"gz":1},"c":{"label":"模块 C · 琥珀棕","file":"t9w3n.bin","salt":"UmQXCsDXnojTiaDHKzhaFA==","iv":"YNpj2DC+25saAtum","bytes":517968,"gz":1}},"check":{"iv":"YlRte9D1/f1NvsFm","ct":"FaCeq+P/JelJFY8b8BKluXqJ"},"ver":"s3f1a2b3"};
   var $ = function(id){ return document.getElementById(id); };
   var keys = {};
   var keyPromises = {};
@@ -111,13 +111,15 @@ body.app-open #backFab{display:flex}
       var it = META.items[k];
       binPromises[k] = (async function(){
         var lastErr = null;
-        for(var attempt=0; attempt<4; attempt++){
+        for(var attempt=0; attempt<5; attempt++){
+          var ctrl = new AbortController();
+          var timer = setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 15000);
           try{
-            var res = await fetch(it.file + '?v=' + META.ver, {cache:'force-cache'});
+            var res = await fetch(it.file + '?v=' + META.ver, {cache:'force-cache', signal:ctrl.signal});
             if(res.ok) return await res.arrayBuffer();
             lastErr = new Error('network ' + res.status);
-          }catch(err){ lastErr = err; }
-          if(attempt < 3) await new Promise(function(r){ setTimeout(r, 450 * (attempt + 1)); });
+          }catch(err){ lastErr = err; }finally{ clearTimeout(timer); }
+          if(attempt < 4) await new Promise(function(r){ setTimeout(r, 400 * (attempt + 1)); });
         }
         delete binPromises[k];
         throw lastErr || new Error('network');
