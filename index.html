@@ -91,7 +91,7 @@ body.app-open #backFab{display:flex}
 </script>
 <script>
 (function(){
-  var META = {"iter":310000,"items":{"a":{"label":"模块 A · 普鲁士蓝","file":"k4m9q.bin","salt":"vJ8Ekm/CzpHjIRQBfy7uUg==","iv":"eSHDlUkJYiQfgHX7","bytes":4855975,"gz":1},"b":{"label":"模块 B · 皇家紫","file":"p7x2v.bin","salt":"mPtrsmQcI5LJTxxVQbG+Kw==","iv":"B8/IaD2UGtSDkuEs","bytes":3976201,"gz":1},"c":{"label":"模块 C · 琥珀棕","file":"t9w3n.bin","salt":"UmQXCsDXnojTiaDHKzhaFA==","iv":"YNpj2DC+25saAtum","bytes":517968,"gz":1}},"check":{"iv":"YlRte9D1/f1NvsFm","ct":"FaCeq+P/JelJFY8b8BKluXqJ"},"ver":"s5a1b2c3"};
+  var META = {"iter":310000,"items":{"a":{"label":"模块 A · 普鲁士蓝","file":"k4m9q.bin","salt":"g4ReHaTEGxlLpAafNFeyyA==","iv":"5ZIgycOZgWWaPdTV","bytes":4870994,"gz":1},"b":{"label":"模块 B · 皇家紫","file":"p7x2v.bin","salt":"nz1DDuS83c9Mlouxwrszhw==","iv":"Y7N2nLXITSdtJC7F","bytes":3991605,"gz":1},"c":{"label":"模块 C · 琥珀棕","file":"t9w3n.bin","salt":"gh2h7yG7FxG607KIoOfa6g==","iv":"ARuJ5C8DL7vt6F/E","bytes":517968,"gz":1}},"check":{"iv":"WoPD4Dy+InVwTS9d","ct":"NjsYz+nyZw6kVmHg1Uonbxst"},"ver":"995987c1"};
   var $ = function(id){ return document.getElementById(id); };
   var keys = {};
   var keyPromises = {};
@@ -99,6 +99,7 @@ body.app-open #backFab{display:flex}
   var plain = {};
   var pwHold = null;
   var gen = 0;
+  var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || ((navigator.maxTouchPoints || 0) > 1 && Math.min(screen.width, screen.height) < 1200);
   var blobUrl = null;
   function b64(s){ var bin=atob(s), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; }
   function enc(s){ return new TextEncoder().encode(s); }
@@ -156,15 +157,17 @@ body.app-open #backFab{display:flex}
     return kk;
   }
   async function gunzip(buf){
+    if(typeof pako !== 'undefined'){
+      try{
+        var raw = pako.ungzip(new Uint8Array(buf));
+        return new TextDecoder('utf-8').decode(raw);
+      }catch(e){}
+    }
     if(typeof DecompressionStream !== 'undefined'){
       try{
         var stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
         return await new Response(stream).text();
       }catch(e){}
-    }
-    if(typeof pako !== 'undefined'){
-      var raw = pako.ungzip(new Uint8Array(buf));
-      return new TextDecoder('utf-8').decode(raw);
     }
     throw new Error('browser too old');
   }
@@ -175,12 +178,12 @@ body.app-open #backFab{display:flex}
     var buf = res[0], key = res[1];
     var pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(it.iv)}, key, buf);
     var html = it.gz ? await gunzip(pt) : new TextDecoder('utf-8').decode(pt);
-    if(gen !== 0) plain[k] = html;
+    if(gen !== 0){ if(isMobile) plain = {}; plain[k] = html; }
     return html;
   }
   function warm(){
     var mygen = gen;
-    ['c','a','b'].forEach(function(k){ fetchBin(k).catch(function(){}); });
+    (isMobile ? ['c'] : ['c','a','b']).forEach(function(k){ fetchBin(k).catch(function(){}); });
     setTimeout(function(){
       Promise.all(['b','c'].map(function(k){ return ensureKey(k).catch(function(){}); })).then(function(){
         if(mygen === gen) pwHold = null;
@@ -219,7 +222,9 @@ body.app-open #backFab{display:flex}
       var html = await decryptItem(k);
       if(mygen !== gen) return;
       var fr = $('appFrame');
-      if(blobUrl){ URL.revokeObjectURL(blobUrl); blobUrl = null; }
+      var prev = blobUrl;
+      blobUrl = null;
+      fr.onload = function(){ fr.onload = null; if(mygen === gen) $('loadMask').classList.remove('on'); };
       if(k === 'c'){
         fr.removeAttribute('srcdoc');
         blobUrl = URL.createObjectURL(new Blob([html], {type:'text/html;charset=utf-8'}));
@@ -228,12 +233,13 @@ body.app-open #backFab{display:flex}
         fr.removeAttribute('src');
         fr.srcdoc = html;
       }
+      if(prev){ setTimeout(function(){ try{ URL.revokeObjectURL(prev); }catch(e){} }, 2000); }
       document.body.classList.add('app-open');
       window.scrollTo(0,0);
+      setTimeout(function(){ if(mygen === gen) $('loadMask').classList.remove('on'); }, 15000);
     }catch(e){
-      alert('解密失败，请刷新页面重试');
-    }finally{
       $('loadMask').classList.remove('on');
+      alert('加载失败，请刷新页面重试（' + (e && e.message ? e.message : '未知错误') + '）');
     }
   }
   function lock(){
